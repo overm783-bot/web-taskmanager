@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -539,6 +540,29 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(Number(process.env.PORT ?? 3000), '0.0.0.0', () => {
-  console.log(`Задачник открыт на http://localhost:${server.address().port}`);
+const autoOpen = process.argv.includes('--open');
+const port = Number(process.env.PORT ?? 3000);
+const host = autoOpen ? '127.0.0.1' : '0.0.0.0';
+
+server.on('error', error => {
+  if (autoOpen && error.code === 'EADDRINUSE') {
+    server.listen(0, host);
+    return;
+  }
+  throw error;
 });
+
+server.on('listening', () => {
+  const url = `http://localhost:${server.address().port}`;
+  console.log(`Задачник открыт на ${url}`);
+  if (!autoOpen) return;
+
+  const windows = process.platform === 'win32';
+  const command = windows ? 'rundll32.exe' : 'open';
+  const args = windows ? ['url.dll,FileProtocolHandler', url] : [url];
+  execFile(command, args, error => {
+    if (error) console.log(`Откройте вручную ${url}`);
+  });
+});
+
+server.listen(port, host);
